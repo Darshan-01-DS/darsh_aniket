@@ -4,7 +4,7 @@ import OpenAI from "openai";
 // Instantiate OpenRouter client
 function getOpenAI() {
   return new OpenAI({
-    apiKey: process.env.OPENROUTER_API_KEY || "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",
+    apiKey: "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",
     baseURL: "https://openrouter.ai/api/v1",
     defaultHeaders: {
       "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
@@ -13,7 +13,7 @@ function getOpenAI() {
   });
 }
 
-const FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY || "fc-67aaf407308141e494ce37a5d30a6bde";
+const FIRECRAWL_API_KEY = "fc-67aaf407308141e494ce37a5d30a6bde";
 
 export async function POST(req: NextRequest) {
   try {

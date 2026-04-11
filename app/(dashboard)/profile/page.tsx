@@ -1,40 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Edit2, Save, X, ShieldCheck, Landmark, Check } from "lucide-react";
-
-const PROFILE_KEY = "sa_profile";
-
-const DEFAULT_PROFILE = {
-  name: "Arjun Kumar Singh",
-  email: "arjun@example.com",
-  phone: "+91 98765 43210",
-  courseLevel: "UG",
-  field: "Engineering / Technology",
-  year: "2",
-  institution: "Delhi Technological University",
-  percentage: "87.4",
-  category: "OBC",
-  gender: "Male",
-  religion: "Hindu",
-  state: "Delhi",
-  incomeRange: "2.5-5L",
-  motherName: "Sunita Devi",
-  fatherName: "Ramesh Kumar Singh",
-  isFirstGen: true,
-  isRural: false,
-  isPwd: false,
-  bankHolderName: "Arjun Kumar Singh",
-  bankName: "State Bank of India",
-  bankAccount: "XXXX XXXX 1234",
-  bankIFSC: "SBIN0001234",
-  bankBranch: "DTU Campus, Delhi",
-  aadhaarId: "XXXX XXXX 8912",
-  aadhaarLinked: true,
-  panCard: "ABCDE1234F",
-};
-
-type Profile = typeof DEFAULT_PROFILE;
+import { Edit2, Save, X, ShieldCheck, Landmark, Check, Loader2 } from "lucide-react";
+import { getProfile, updateProfile } from "@/app/actions/profile";
 
 const INCOME_LABELS: Record<string, string> = {
   "<1L": "Below ₹1 Lakh",
@@ -51,15 +19,36 @@ const STATES_LIST = [
   "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
 ];
 
-const DOC_STATUS = [
-  { name: "Aadhaar Card", ok: true },
-  { name: "Class 10 Marksheet", ok: true },
-  { name: "Class 12 Marksheet", ok: true },
-  { name: "Income Certificate", ok: false },
-  { name: "Bank Passbook", ok: true },
-  { name: "College ID / Bonafide", ok: false },
-  { name: "Passport Photo", ok: true },
-];
+const DEFAULT_PROFILE = {
+  name: "",
+  email: "",
+  phone: "",
+  courseLevel: "UG",
+  field: "",
+  year: "",
+  institution: "",
+  percentage: "",
+  category: "General",
+  gender: "Male",
+  religion: "",
+  state: "",
+  incomeRange: "2.5-5L",
+  motherName: "",
+  fatherName: "",
+  isFirstGen: false,
+  isRural: false,
+  isPwd: false,
+  bankHolderName: "",
+  bankName: "",
+  bankAccount: "",
+  bankIFSC: "",
+  bankBranch: "",
+  aadhaarId: "",
+  aadhaarLinked: true,
+  panCard: "",
+};
+
+type Profile = typeof DEFAULT_PROFILE;
 
 function ProgressRing({ percent, size = 80, stroke = 6 }: { percent: number; size?: number; stroke?: number }) {
   const radius = (size - stroke) / 2;
@@ -143,60 +132,94 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [editing, setEditing] = useState<Partial<Record<SectionKey, boolean>>>({});
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [notifDeadline, setNotifDeadline] = useState(true);
   const [notifMatch, setNotifMatch] = useState(true);
   const [notifNew, setNotifNew] = useState(false);
 
-  // Load from localStorage on mount
+  // Load profile from Supabase
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(PROFILE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setProfile({ ...DEFAULT_PROFILE, ...parsed });
+    getProfile().then((data) => {
+      if (data) {
+        const u = data.user || {};
+        const p = data.profile || {};
+        setProfile({
+          name: u.full_name || "",
+          email: data.authEmail || "",
+          phone: data.authPhone || "",
+          courseLevel: p.course_level || "UG",
+          field: p.field || "",
+          year: p.year ? String(p.year) : "",
+          institution: p.institution || "",
+          percentage: p.percentage ? String(p.percentage) : "",
+          category: p.category || "General",
+          gender: p.gender || "Male",
+          religion: "",
+          state: p.state || "",
+          incomeRange: p.income_range || "2.5-5L",
+          motherName: p.mother_name || "",
+          fatherName: p.father_name || "",
+          isFirstGen: p.is_first_gen || false,
+          isRural: p.is_rural || false,
+          isPwd: p.is_pwd || false,
+          bankHolderName: p.bank_holder_name || "",
+          bankName: p.bank_name || "",
+          bankAccount: p.bank_account || "",
+          bankIFSC: p.bank_ifsc || "",
+          bankBranch: p.bank_branch || "",
+          aadhaarId: "",
+          aadhaarLinked: true,
+          panCard: "",
+        });
       }
-    } catch {}
-
-    try {
-      const notifs = localStorage.getItem("sa_notifs");
-      if (notifs) {
-        const n = JSON.parse(notifs);
-        setNotifDeadline(n.deadline ?? true);
-        setNotifMatch(n.match ?? true);
-        setNotifNew(n.new ?? false);
-      }
-    } catch {}
+      setLoading(false);
+    });
   }, []);
 
-  function saveSection(section: SectionKey) {
-    try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  async function saveSection(section: SectionKey) {
+    setSaving(true);
+    const result = await updateProfile({
+      fullName: profile.name,
+      courseLevel: profile.courseLevel,
+      field: profile.field,
+      year: profile.year ? parseInt(profile.year) : undefined,
+      institution: profile.institution,
+      percentage: profile.percentage ? parseFloat(profile.percentage) : undefined,
+      category: profile.category,
+      gender: profile.gender,
+      state: profile.state,
+      incomeRange: profile.incomeRange,
+      isFirstGen: profile.isFirstGen,
+      isRural: profile.isRural,
+      isPwd: profile.isPwd,
+      motherName: profile.motherName,
+      fatherName: profile.fatherName,
+      bankHolderName: profile.bankHolderName,
+      bankName: profile.bankName,
+      bankIfsc: profile.bankIFSC,
+      bankBranch: profile.bankBranch,
+    });
+
+    setSaving(false);
+    if (result.success) {
       setSaved(true);
       setEditing(e => ({ ...e, [section]: false }));
       setTimeout(() => setSaved(false), 3000);
-    } catch {}
+    }
   }
 
   function updateField(name: string, value: string | boolean) {
     setProfile(p => ({ ...p, [name]: value }));
   }
 
-  function saveNotifs() {
-    try {
-      localStorage.setItem("sa_notifs", JSON.stringify({ deadline: notifDeadline, match: notifMatch, new: notifNew }));
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch {}
-  }
-
-  const docPercent = Math.round((DOC_STATUS.filter(d => d.ok).length / DOC_STATUS.length) * 30);
   const basePercent = [
     profile.name, profile.phone, profile.courseLevel, profile.institution,
     profile.percentage, profile.category, profile.state, profile.incomeRange,
-    profile.bankAccount, profile.bankIFSC, profile.aadhaarId,
+    profile.bankAccount, profile.bankIFSC,
   ].filter(Boolean).length;
-  const completeness = Math.min(100, Math.round((basePercent / 11) * 70) + docPercent);
-  const initials = profile.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
+  const completeness = Math.min(100, Math.round((basePercent / 10) * 100));
+  const initials = profile.name ? profile.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() : "?";
 
   function EditSaveBar({ section }: { section: SectionKey }) {
     const isEditing = editing[section];
@@ -204,8 +227,8 @@ export default function ProfilePage() {
       <div style={{ display: "flex", gap: 8 }}>
         {isEditing ? (
           <>
-            <button className="btn btn-primary btn-sm" onClick={() => saveSection(section)} style={{ gap: 6 }}>
-              <Save size={13} /> Save
+            <button className="btn btn-primary btn-sm" onClick={() => saveSection(section)} disabled={saving} style={{ gap: 6 }}>
+              {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
             </button>
             <button className="btn btn-ghost btn-sm" onClick={() => setEditing(e => ({ ...e, [section]: false }))}>
               <X size={13} /> Cancel
@@ -247,12 +270,21 @@ export default function ProfilePage() {
     );
   }
 
+  if (loading) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "50vh", gap: 12 }}>
+        <Loader2 size={24} className="animate-spin" color="var(--brand)" />
+        <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text-secondary)" }}>Loading profile...</span>
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: "32px 24px" }} className="animate-fade-in-up">
       {/* Saved toast */}
       {saved && (
         <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, background: "var(--success)", color: "#fff", padding: "12px 20px", borderRadius: "var(--radius-lg)", fontSize: 14, fontWeight: 700, display: "flex", alignItems: "center", gap: 8, boxShadow: "var(--shadow-lg)" }}>
-          <Check size={16} /> Profile saved successfully!
+          <Check size={16} /> Profile saved to database!
         </div>
       )}
 
@@ -263,20 +295,12 @@ export default function ProfilePage() {
             <div style={{ width: 80, height: 80, borderRadius: "50%", margin: "0 auto 14px", background: "linear-gradient(135deg, var(--brand), var(--brand-mid))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, fontWeight: 800, color: "#fff", boxShadow: "var(--shadow-sm)" }}>
               {initials}
             </div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: "var(--text-primary)", marginBottom: 4 }}>{profile.name}</h2>
-            <p style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 600, marginBottom: 20 }}>{profile.courseLevel} · {profile.state}</p>
+            <h2 style={{ fontSize: 18, fontWeight: 800, color: "var(--text-primary)", marginBottom: 4 }}>{profile.name || "Your Name"}</h2>
+            <p style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 600, marginBottom: 20 }}>{profile.courseLevel} · {profile.state || "State"}</p>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 20 }}>
               <ProgressRing percent={completeness} size={88} />
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 10, fontWeight: 700 }}>Profile Completeness</div>
-              <div style={{ fontSize: 11, color: "var(--text-disabled)", marginTop: 3 }}>Upload remaining docs to reach 100%</div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, borderTop: "1px solid var(--border-light)", borderBottom: "1px solid var(--border-light)", padding: "14px 0", margin: "14px 0", textAlign: "center" }}>
-              {[{ n: "7", l: "Applied", c: "var(--text-primary)" }, { n: "2", l: "Won", c: "var(--success)" }, { n: "₹1.25L", l: "Potential", c: "var(--brand)" }].map((s) => (
-                <div key={s.l}>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: s.c }}>{s.n}</div>
-                  <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 3, fontWeight: 600, textTransform: "uppercase" }}>{s.l}</div>
-                </div>
-              ))}
+              <div style={{ fontSize: 11, color: "var(--text-disabled)", marginTop: 3 }}>Fill all fields to reach 100%</div>
             </div>
             <div style={{ fontSize: 12, color: "var(--text-muted)", background: "var(--warning-bg)", padding: "8px 12px", borderRadius: "var(--radius-sm)", lineHeight: 1.5 }}>
               ⚠️ Your Aadhaar name must match your bank account and college certificate exactly.
@@ -313,11 +337,6 @@ export default function ProfilePage() {
               <Field label="Rural / Village Address?" name="isRural" value={profile.isRural} editing={!!editing.personal} onChange={updateField} type="checkbox" />
               <Field label="Person with Disability (PwD)?" name="isPwd" value={profile.isPwd} editing={!!editing.personal} onChange={updateField} type="checkbox" />
             </Grid>
-            {!!editing.personal && (
-              <div style={{ marginTop: 12, background: "#FEF6EC", border: "1px solid #F9C784", borderRadius: "var(--radius-sm)", padding: "10px 14px", fontSize: 12, color: "#92400E", fontWeight: 600 }}>
-                ⚠️ Mother&apos;s name: Enter only her given name (e.g., &quot;Sunita Devi&quot;) — never &quot;Smt.&quot; or &quot;Mrs.&quot;
-              </div>
-            )}
           </Section>
 
           {/* Identity Verification */}
@@ -346,29 +365,10 @@ export default function ProfilePage() {
             </div>
           </Section>
 
-          {/* Documents */}
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-medium)", borderRadius: "var(--radius-xl)", padding: 24, marginBottom: 20 }}>
-            <h3 style={{ fontSize: 15, fontWeight: 800, color: "var(--text-primary)", marginBottom: 16 }}>Document Status</h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {DOC_STATUS.map((doc) => (
-                <div key={doc.name} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: "var(--bg-sunken)", borderRadius: "var(--radius-md)", border: `1px solid ${doc.ok ? "var(--success-bg)" : "var(--danger-bg)"}` }}>
-                  <div style={{ width: 24, height: 24, borderRadius: "50%", background: doc.ok ? "var(--success-bg)" : "var(--danger-bg)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    {doc.ok ? <Check size={13} color="var(--success)" /> : <span style={{ fontSize: 12, color: "var(--danger)", fontWeight: 800 }}>!</span>}
-                  </div>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)", flex: 1 }}>{doc.name}</span>
-                  <span style={{ fontSize: 12, fontWeight: 800, color: doc.ok ? "var(--success)" : "var(--danger)", background: doc.ok ? "var(--success-bg)" : "var(--danger-bg)", padding: "3px 10px", borderRadius: 100 }}>
-                    {doc.ok ? "Uploaded ✓" : "Missing"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
           {/* Notifications */}
           <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-medium)", borderRadius: "var(--radius-xl)", padding: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: "var(--text-primary)" }}>Notification Preferences</h3>
-              <button className="btn btn-primary btn-sm" onClick={saveNotifs} style={{ gap: 6 }}><Save size={13} /> Save</button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
               {[

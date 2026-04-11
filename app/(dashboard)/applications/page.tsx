@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { Plus, Bell, Trophy, Trash2, ExternalLink } from "lucide-react";
-import { SCHOLARSHIPS, formatINRFull, formatDeadline, daysUntil } from "@/lib/scholarships";
-
-type AppStatus = "submitted" | "under_review" | "shortlisted" | "rejected" | "draft" | "won";
+import { Plus, Trash2, ExternalLink, Trophy, Loader2 } from "lucide-react";
+import { formatINRFull, formatDeadline, daysUntil } from "@/lib/scholarships";
+import { getApplications, addApplication, deleteApplication } from "@/app/actions/applications";
+import type { AppStatus } from "@/app/actions/applications";
+import { useWatchlist } from "@/contexts/WatchlistContext";
 
 interface Application {
   id: string;
@@ -14,38 +15,36 @@ interface Application {
   amount: number;
   deadline: string;
   status: AppStatus;
-  match: number;
+  notes?: string;
 }
 
-const INITIAL_APPS: Application[] = [
-  { id: "app-1", name: "HDFC Badhte Kadam Scholarship", provider: "HDFC Bank", amount: 75000, deadline: "2026-08-31", status: "shortlisted", match: 91 },
-  { id: "app-2", name: "Tata Capital Pankh Scholarship", provider: "Tata Capital", amount: 50000, deadline: "2026-10-10", status: "submitted", match: 78 },
-  { id: "app-3", name: "Central Sector Scheme", provider: "Ministry of Education", amount: 20000, deadline: "2026-09-15", status: "under_review", match: 85 },
-  { id: "app-4", name: "Reliance Foundation Scholarship", provider: "Reliance Foundation", amount: 200000, deadline: "2026-11-15", status: "won", match: 73 },
-];
-
-const INITIAL_WATCHLIST_IDS = ["sch-003", "sch-005", "sch-009", "sch-015"];
-
-const STATUS_CONFIG: Record<AppStatus, { label: string; bg: string; color: string }> = {
+const STATUS_CONFIG: Record<string, { label: string; bg: string; color: string }> = {
   submitted:    { label: "Submitted",    bg: "var(--brand-light)", color: "var(--brand)" },
   under_review: { label: "Under Review", bg: "var(--warning-bg)", color: "var(--warning)" },
   shortlisted:  { label: "Shortlisted",  bg: "var(--success-bg)", color: "var(--success)" },
   rejected:     { label: "Rejected",     bg: "var(--danger-bg)", color: "var(--danger)" },
   draft:        { label: "Draft",        bg: "var(--bg-sunken)", color: "var(--text-muted)" },
-  won:          { label: "Won 🏆",       bg: "var(--warning-bg)", color: "#D97706" }, // Amber
+  won:          { label: "Won 🏆",       bg: "var(--warning-bg)", color: "#D97706" },
 };
 
 export default function ApplicationsPage() {
-  const [apps, setApps] = useState<Application[]>(INITIAL_APPS);
-  const [watchlistIds, setWatchlistIds] = useState<string[]>(INITIAL_WATCHLIST_IDS);
+  const [apps, setApps] = useState<Application[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [newApp, setNewApp] = useState({ name: "", provider: "", status: "draft" as AppStatus, deadline: "", amount: 0 });
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const { watchlist, removeFromWatchlist } = useWatchlist();
 
-  // Computed state
-  const watchlistItems = useMemo(() => SCHOLARSHIPS.filter(s => watchlistIds.includes(s.id)), [watchlistIds]);
-  
+  // Fetch applications from DB
+  useEffect(() => {
+    getApplications().then((data) => {
+      setApps(data as Application[]);
+      setLoading(false);
+    });
+  }, []);
+
   const stats = useMemo(() => ({
     total: apps.length,
     submitted: apps.filter((a) => ["submitted", "under_review", "shortlisted"].includes(a.status)).length,
@@ -63,33 +62,49 @@ export default function ApplicationsPage() {
     return [...apps].sort((a, b) => {
       let aVal: string | number = "";
       let bVal: string | number = "";
-      if (sortCol === "amount") { aVal = a.amount; bVal = b.amount; }
+      if (sortCol === "amount") { aVal = a.amount ?? 0; bVal = b.amount ?? 0; }
       else if (sortCol === "deadline") { aVal = new Date(a.deadline).getTime(); bVal = new Date(b.deadline).getTime(); }
-      else if (sortCol === "match") { aVal = a.match; bVal = b.match; }
       else if (sortCol === "status") { aVal = a.status; bVal = b.status; }
       const dir = sortDir === "asc" ? 1 : -1;
       return typeof aVal === "number" ? (aVal - (bVal as number)) * dir : String(aVal).localeCompare(String(bVal)) * dir;
     });
   }, [apps, sortCol, sortDir]);
 
-  function handleAddApp() {
+  async function handleAddApp() {
     if (!newApp.name || !newApp.provider) return;
-    const id = `app-${Date.now()}`;
-    setApps(prev => [...prev, { id, ...newApp, match: Math.floor(Math.random() * 20 + 80) }]);
-    setNewApp({ name: "", provider: "", status: "draft", deadline: "", amount: 0 });
-    setShowModal(false);
+    setSaving(true);
+    const result = await addApplication({
+      name: newApp.name,
+      provider: newApp.provider,
+      amount: newApp.amount || undefined,
+      deadline: newApp.deadline || undefined,
+      status: newApp.status,
+    });
+    if (!result.error) {
+      const updated = await getApplications();
+      setApps(updated as Application[]);
+      setNewApp({ name: "", provider: "", status: "draft", deadline: "", amount: 0 });
+      setShowModal(false);
+    }
+    setSaving(false);
   }
 
-  function deleteApp(id: string) {
+  async function handleDeleteApp(id: string) {
+    await deleteApplication(id);
     setApps(prev => prev.filter(a => a.id !== id));
-  }
-
-  function removeFromWatchlist(id: string) {
-    setWatchlistIds(prev => prev.filter(wId => wId !== id));
   }
 
   const SortChevron = ({ col }: { col: string }) =>
     sortCol === col ? <span style={{ marginLeft: 4 }}>{sortDir === "asc" ? "↑" : "↓"}</span> : null;
+
+  if (loading) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "50vh", gap: 12 }}>
+        <Loader2 size={24} className="animate-spin" color="var(--brand)" />
+        <span style={{ fontSize: 16, fontWeight: 700, color: "var(--text-secondary)" }}>Loading applications...</span>
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: "32px 24px" }} className="animate-fade-in-up">
@@ -132,8 +147,8 @@ export default function ApplicationsPage() {
              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}>
                 <thead>
                    <tr style={{ background: "var(--bg-sunken)", borderBottom: "1px solid var(--border-light)" }}>
-                     {[{key: null, label: "Program"}, {key: "amount", label: "Amount"}, {key: "deadline", label: "Deadline"}, {key: "status", label: "Status"}, {key: "match", label: "Match"}, {key: null, label: ""}].map(h => (
-                       <th key={h.label} onClick={() => h.key && handleSort(h.key)} style={{ padding: "12px 24px", textAlign: "left", fontSize: 12, fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", cursor: h.key ? "pointer" : "default" }}>
+                     {[{key: null, label: "Program"}, {key: "amount", label: "Amount"}, {key: "deadline", label: "Deadline"}, {key: "status", label: "Status"}, {key: null, label: ""}].map(h => (
+                       <th key={h.label || "actions"} onClick={() => h.key && handleSort(h.key)} style={{ padding: "12px 24px", textAlign: "left", fontSize: 12, fontWeight: 800, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px", cursor: h.key ? "pointer" : "default" }}>
                          {h.label} {h.key && <SortChevron col={h.key} />}
                        </th>
                      ))}
@@ -142,16 +157,16 @@ export default function ApplicationsPage() {
                 <tbody>
                   {sortedApps.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: "64px 24px", textAlign: "center" }}>
+                      <td colSpan={5} style={{ padding: "64px 24px", textAlign: "center" }}>
                         <Trophy size={48} color="var(--border-medium)" style={{ margin: "0 auto 12px" }} />
                         <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text-primary)", marginBottom: 8 }}>Empty Pipeline</div>
-                        <div style={{ fontSize: 14, color: "var(--text-muted)" }}>You haven&apos;t logged any applications yet.</div>
+                        <div style={{ fontSize: 14, color: "var(--text-muted)" }}>You haven&apos;t logged any applications yet. Click &quot;Log Application&quot; to start tracking.</div>
                       </td>
                     </tr>
                   ) : sortedApps.map((app) => {
                      const days = daysUntil(app.deadline);
                      const isUrgent = days >= 0 && days <= 7;
-                     const config = STATUS_CONFIG[app.status];
+                     const config = STATUS_CONFIG[app.status] || STATUS_CONFIG.draft;
                      
                      return (
                        <tr key={app.id} style={{ borderBottom: "1px solid var(--border-light)", background: isUrgent ? "var(--warning-bg)" : "transparent", transition: "background 0.2s" }} className="hover-row">
@@ -171,11 +186,8 @@ export default function ApplicationsPage() {
                                {config.label}
                              </span>
                           </td>
-                          <td style={{ padding: "16px 24px" }}>
-                            {app.match > 0 ? <span style={{ fontSize: 14, fontWeight: 800, color: app.match >= 80 ? "var(--success)" : "var(--warning)" }}>{app.match}%</span> : <span style={{ color: "var(--text-disabled)" }}>—</span>}
-                          </td>
                           <td style={{ padding: "16px 20px", textAlign: "right", whiteSpace: "nowrap" }}>
-                             <button onClick={() => deleteApp(app.id)} className="btn btn-ghost" style={{ padding: "8px", color: "var(--danger)" }} aria-label="Delete Application">
+                             <button onClick={() => handleDeleteApp(app.id)} className="btn btn-ghost" style={{ padding: "8px", color: "var(--danger)" }} aria-label="Delete Application">
                                <Trash2 size={16} />
                              </button>
                           </td>
@@ -192,15 +204,15 @@ export default function ApplicationsPage() {
           <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-medium)", borderRadius: "var(--radius-xl)", padding: 24, position: "sticky", top: 32 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
               <h3 style={{ fontSize: 16, fontWeight: 800, color: "var(--text-primary)" }}>Saved Watchlist</h3>
-              <span style={{ background: "var(--brand-light)", color: "var(--brand)", padding: "2px 8px", borderRadius: 100, fontSize: 12, fontWeight: 800 }}>{watchlistItems.length}</span>
+              <span style={{ background: "var(--brand-light)", color: "var(--brand)", padding: "2px 8px", borderRadius: 100, fontSize: 12, fontWeight: 800 }}>{watchlist.length}</span>
             </div>
 
-            {watchlistItems.length === 0 ? (
+            {watchlist.length === 0 ? (
               <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-muted)", fontSize: 13 }}>No scholarships saved yet. Browse and bookmark them to appear here.</div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {watchlistItems.map((s) => {
-                  const days = daysUntil(s.deadline);
+                {watchlist.map((s) => {
+                  const days = daysUntil(s.deadline ?? null);
                   const isUrgent = days > 0 && days <= 14;
                   return (
                     <div key={s.id} style={{ border: "1px solid var(--border-light)", borderRadius: "var(--radius-md)", padding: "16px", position: "relative" }}>
@@ -269,7 +281,9 @@ export default function ApplicationsPage() {
 
              <div style={{ display: "flex", gap: 12 }}>
                 <button className="btn btn-secondary btn-lg" onClick={() => setShowModal(false)} style={{ flex: 1, justifyContent: "center" }}>Cancel</button>
-                <button className="btn btn-primary btn-lg" onClick={handleAddApp} disabled={!newApp.name || !newApp.provider} style={{ flex: 1, justifyContent: "center" }}>Save Record</button>
+                <button className="btn btn-primary btn-lg" onClick={handleAddApp} disabled={!newApp.name || !newApp.provider || saving} style={{ flex: 1, justifyContent: "center", gap: 8 }}>
+                  {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : "Save Record"}
+                </button>
              </div>
            </div>
         </div>

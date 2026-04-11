@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function getSupabase() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  );
+}
 
 // Firecrawl scrape + structured extract
 const FIRECRAWL_API = "https://api.firecrawl.dev/v1/scrape";
@@ -88,7 +90,7 @@ function inferEmoji(name: string, providerType: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  // Verify secret key to prevent unauthorized triggers
+  const supabase = getSupabase();
   const authHeader = req.headers.get("x-sync-secret");
   if (authHeader !== process.env.SYNC_SECRET && process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -113,7 +115,6 @@ export async function POST(req: NextRequest) {
         const providerType = inferProviderType(s.provider ?? "");
         const emoji = inferEmoji(s.name, providerType);
 
-        // Parse deadline — default to 6 months from now if missing
         let deadlineDate: Date;
         if (s.deadline) {
           deadlineDate = new Date(s.deadline);
@@ -126,7 +127,6 @@ export async function POST(req: NextRequest) {
           deadlineDate.setMonth(deadlineDate.getMonth() + 6);
         }
 
-        // Parse amount
         let amount = 0;
         if (typeof s.amount === "number") amount = s.amount;
         else if (typeof s.amount === "string") {
@@ -156,7 +156,6 @@ export async function POST(req: NextRequest) {
           last_synced_at: new Date().toISOString(),
         };
 
-        // Upsert by name + provider to avoid duplicates
         const { data: existing } = await supabase
           .from("scholarships")
           .select("id")
@@ -188,8 +187,8 @@ export async function POST(req: NextRequest) {
   });
 }
 
-// Trigger sync from browser (GET) — for hackathon demo
 export async function GET() {
+  const supabase = getSupabase();
   const { count } = await supabase.from("scholarships").select("*", { count: "exact", head: true });
   return NextResponse.json({
     scholarships_in_db: count ?? 0,

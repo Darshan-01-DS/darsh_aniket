@@ -89,7 +89,6 @@ export default function OnboardingPage() {
         percentage: form.percentage ? parseFloat(form.percentage) : undefined,
         category: form.category,
         gender: form.gender,
-        religion: form.religion === "Prefer not to say" ? undefined : form.religion,
         state: form.state,
         incomeRange: form.incomeRange,
       });

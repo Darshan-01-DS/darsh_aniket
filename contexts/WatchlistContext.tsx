@@ -1,8 +1,14 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { createClient } from "@/lib/supabase/client";
 
-// Minimal shape needed to display saved scholarships
 export interface WatchlistItem {
   id: string;
   name: string;
@@ -22,8 +28,7 @@ export interface WatchlistItem {
   states?: string[];
   religions?: string[];
   documents_required?: string[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 interface WatchlistContextType {
@@ -44,29 +49,93 @@ const WatchlistContext = createContext<WatchlistContextType>({
 
 export function WatchlistProvider({ children }: { children: React.ReactNode }) {
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
 
-  // Load from localStorage on mount
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("sa_watchlist");
-      if (stored) setWatchlist(JSON.parse(stored));
-    } catch {}
+    const supabase = createClient();
+
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) {
+        // Guest fallback: use localStorage
+        try {
+          const stored = localStorage.getItem("sa_watchlist");
+          if (stored) setWatchlist(JSON.parse(stored));
+        } catch {}
+        return;
+      }
+
+      setUserId(user.id);
+
+      // Load watchlist from DB
+      const { data: rows } = await (supabase.from("watchlist") as any)
+        .select("scholarship_id")
+        .eq("user_id", user.id);
+
+      if (rows && rows.length > 0) {
+        const ids = rows.map((r: any) => r.scholarship_id);
+        const { data: scholarships } = await (supabase.from("scholarships") as any)
+          .select("*")
+          .in("id", ids);
+        if (scholarships) setWatchlist(scholarships as WatchlistItem[]);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setWatchlist([]);
+        setUserId(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  // Persist on every change — this is INSTANT, no refresh needed
-  useEffect(() => {
-    try {
-      localStorage.setItem("sa_watchlist", JSON.stringify(watchlist));
-    } catch {}
-  }, [watchlist]);
+  const addToWatchlist = useCallback(
+    async (s: WatchlistItem) => {
+      setWatchlist((prev) =>
+        prev.some((x) => x.id === s.id) ? prev : [...prev, s]
+      );
+      if (userId) {
+        const supabase = createClient();
+        await (supabase.from("watchlist") as any).upsert(
+          { user_id: userId, scholarship_id: s.id },
+          { onConflict: "user_id,scholarship_id" }
+        );
+      } else {
+        try {
+          const updated = [
+            ...watchlist.filter((x) => x.id !== s.id),
+            s,
+          ];
+          localStorage.setItem("sa_watchlist", JSON.stringify(updated));
+        } catch {}
+      }
+    },
+    [userId, watchlist]
+  );
 
-  const addToWatchlist = useCallback((s: WatchlistItem) => {
-    setWatchlist((prev) => (prev.some((x) => x.id === s.id) ? prev : [...prev, s]));
-  }, []);
-
-  const removeFromWatchlist = useCallback((id: string) => {
-    setWatchlist((prev) => prev.filter((s) => s.id !== id));
-  }, []);
+  const removeFromWatchlist = useCallback(
+    async (id: string) => {
+      setWatchlist((prev) => prev.filter((s) => s.id !== id));
+      if (userId) {
+        const supabase = createClient();
+        await (supabase.from("watchlist") as any)
+          .delete()
+          .eq("user_id", userId)
+          .eq("scholarship_id", id);
+      } else {
+        try {
+          localStorage.setItem(
+            "sa_watchlist",
+            JSON.stringify(watchlist.filter((s) => s.id !== id))
+          );
+        } catch {}
+      }
+    },
+    [userId, watchlist]
+  );
 
   const isInWatchlist = useCallback(
     (id: string) => watchlist.some((s) => s.id === id),
@@ -75,7 +144,13 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <WatchlistContext.Provider
-      value={{ watchlist, addToWatchlist, removeFromWatchlist, isInWatchlist, count: watchlist.length }}
+      value={{
+        watchlist,
+        addToWatchlist,
+        removeFromWatchlist,
+        isInWatchlist,
+        count: watchlist.length,
+      }}
     >
       {children}
     </WatchlistContext.Provider>

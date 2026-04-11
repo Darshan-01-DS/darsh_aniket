@@ -1,102 +1,22 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { GraduationCap, ArrowRight, CheckCircle2, ShieldCheck, Zap, Users, Search, PlayCircle } from "lucide-react";
-import { sendOTP, verifyOTP } from "@/app/actions/auth";
+import Link from "next/link";
+import { GraduationCap, ArrowRight, CheckCircle2, ShieldCheck, Zap, Users, Search, Mail, Lock, Eye, EyeOff } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
-// ── OTP Input Component ────────────────────────────────────────
-function OTPInput({
-  onComplete,
-  error,
-  onClearError,
-  success
-}: {
-  onComplete: (otp: string) => void;
-  error: boolean;
-  onClearError: () => void;
-  success: boolean;
-}) {
-  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-
-  useEffect(() => {
-    refs.current[0]?.focus();
-  }, []);
-
-  function handleChange(index: number, value: string) {
-    if (!/^\d*$/.test(value)) return;
-    onClearError();
-    const newDigits = [...digits];
-    newDigits[index] = value.slice(-1);
-    setDigits(newDigits);
-
-    if (value && index < 5) refs.current[index + 1]?.focus();
-
-    if (newDigits.every((d) => d !== "")) {
-      onComplete(newDigits.join(""));
-    }
-  }
-
-  function handleKeyDown(index: number, e: React.KeyboardEvent) {
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
-      refs.current[index - 1]?.focus();
-    }
-  }
-
-  function handlePaste(e: React.ClipboardEvent) {
-    e.preventDefault();
-    const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (text.length === 6) {
-      const newDigits = text.split("");
-      setDigits(newDigits);
-      refs.current[5]?.focus();
-      onComplete(text);
-    }
-  }
-
-  return (
-    <div
-      style={{ display: "flex", gap: 8, justifyContent: "center" }}
-      className={error ? "animate-shake" : ""}
-    >
-      {digits.map((digit, i) => (
-        <input
-          key={i}
-          ref={(el) => { refs.current[i] = el; }}
-          type="text"
-          inputMode="numeric"
-          maxLength={1}
-          value={digit}
-          disabled={success}
-          aria-label={`OTP digit ${i + 1}`}
-          onChange={(e) => handleChange(i, e.target.value)}
-          onKeyDown={(e) => handleKeyDown(i, e)}
-          onPaste={handlePaste}
-          style={{
-            width: 44,
-            height: 52,
-            textAlign: "center",
-            fontSize: 20,
-            fontWeight: 800,
-            border: `1.5px solid ${error ? "var(--danger)" : success ? "var(--success)" : digit ? "var(--brand)" : "var(--border-medium)"}`,
-            borderRadius: 10,
-            background: error ? "var(--danger-bg)" : success ? "var(--success-bg)" : digit ? "var(--brand-light)" : "#fff",
-            color: error ? "var(--danger)" : success ? "var(--success)" : "var(--text-primary)",
-            outline: "none",
-            fontFamily: "inherit",
-            transition: "all .15s",
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-// ── Main Landing Page ──────────────────────────────────────────
 export default function LandingPage() {
   const router = useRouter();
   
+  // Check if already logged in
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) router.replace("/home");
+    });
+  }, [router]);
+
   // Profile Builder State
   const [profileStep, setProfileStep] = useState<1 | 2 | 3 | "auth">(1);
   const [course, setCourse] = useState("");
@@ -105,13 +25,14 @@ export default function LandingPage() {
   const [income, setIncome] = useState(0);
 
   // Auth State
-  const [phone, setPhone] = useState("");
-  const [phoneError, setPhoneError] = useState("");
-  const [otpError, setOtpError] = useState(false);
-  const [otpSuccess, setOtpSuccess] = useState(false);
+  const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [countdown, setCountdown] = useState(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
 
   // Stats Counters
   function useCounter(end: number, duration: number = 2000) {
@@ -136,55 +57,49 @@ export default function LandingPage() {
   const actAcc = useCounter(94);
   const actSecs = useCounter(47);
 
-  function startCountdown() {
-    setCountdown(45);
-    timerRef.current = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) { clearInterval(timerRef.current!); return 0; }
-        return c - 1;
-      });
-    }, 1000);
-  }
-
-  async function handleSendOTP() {
-    if (!/^[6-9]\d{9}$/.test(phone)) {
-      setPhoneError("Enter a valid 10-digit Indian mobile number");
+  async function handleAuth() {
+    if (!email || !password) {
+      setError("Please fill in all fields");
       return;
     }
-    setPhoneError("");
+    setError("");
     setLoading(true);
-    const result = await sendOTP(phone);
-    setLoading(false);
-    if (result?.error) {
-      setPhoneError(result.error);
-      return;
-    }
-    setProfileStep("auth");
-    startCountdown();
-  }
-
-  async function handleVerifyOTP(otp: string) {
-    setLoading(true);
-    const result = await verifyOTP(phone, otp);
-    setLoading(false);
-    if (result?.error) {
-      setOtpError(true);
-      return;
-    }
-    setOtpError(false);
-    setOtpSuccess(true);
-    setTimeout(() => {
-      if (result?.redirect) {
-        router.push(result.redirect);
+    
+    const supabase = createClient();
+    
+    if (authMode === "signup") {
+      if (!fullName) {
+        setError("Please enter your full name");
+        setLoading(false);
+        return;
       }
-    }, 800);
-  }
-
-  async function handleResend() {
-    setLoading(true);
-    await sendOTP(phone);
+      const { error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName } },
+      });
+      if (signUpError) {
+        setError(signUpError.message);
+        setLoading(false);
+        return;
+      }
+    } else {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (signInError) {
+        setError(signInError.message);
+        setLoading(false);
+        return;
+      }
+    }
+    
+    setSuccess(true);
     setLoading(false);
-    startCountdown();
+    setTimeout(() => {
+      router.push("/home");
+    }, 800);
   }
 
   return (
@@ -201,6 +116,10 @@ export default function LandingPage() {
             <div>
               <div style={{ fontSize: 18, fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-.4px" }}>ScholarArth</div>
             </div>
+          </div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+            <Link href="/login" className="btn btn-ghost" style={{ fontSize: 13, fontWeight: 700 }}>Log In</Link>
+            <Link href="/signup" className="btn btn-primary" style={{ fontSize: 13 }}>Sign Up Free</Link>
           </div>
         </div>
 
@@ -328,6 +247,12 @@ export default function LandingPage() {
                     <option value="Maharashtra">Maharashtra</option>
                     <option value="Delhi">Delhi</option>
                     <option value="Karnataka">Karnataka</option>
+                    <option value="Tamil Nadu">Tamil Nadu</option>
+                    <option value="Uttar Pradesh">Uttar Pradesh</option>
+                    <option value="Bihar">Bihar</option>
+                    <option value="Gujarat">Gujarat</option>
+                    <option value="Rajasthan">Rajasthan</option>
+                    <option value="West Bengal">West Bengal</option>
                     <option value="Other">Other State</option>
                   </select>
                 </div>
@@ -362,78 +287,76 @@ export default function LandingPage() {
               <div className="animate-slide-in">
                 <div style={{ textAlign: "center", marginBottom: 16 }}>
                   <div style={{ display: "inline-flex", background: "var(--success-bg)", color: "var(--success)", padding: "4px 12px", borderRadius: 100, fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
-                    Profiles saved! Please verify phone.
+                    ✓ Profile saved! Create your account to see matches.
                   </div>
                 </div>
 
-                {countdown === 0 && !otpSuccess && !loading && (
-                   <div style={{ marginBottom: 16 }}>
-                   <label className="field-label">Mobile Number</label>
-                   <div style={{ display: "flex", gap: 0 }}>
-                     <div style={{ padding: "10px 12px", background: "var(--bg-sunken)", border: "1.5px solid var(--border-medium)", borderRight: "none", borderRadius: "var(--radius-md) 0 0 var(--radius-md)", fontSize: 14, fontWeight: 700, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 5 }}>
-                       🇮🇳 +91
-                     </div>
-                     <input
-                       type="tel"
-                       maxLength={10}
-                       value={phone}
-                       onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setPhoneError(""); }}
-                       className={`input ${phoneError ? "error" : ""}`}
-                       style={{ borderRadius: "0 var(--radius-md) var(--radius-md) 0" }}
-                       placeholder="Enter 10 digit number"
-                     />
-                   </div>
-                   {phoneError && <p className="field-error">{phoneError}</p>}
-                   {phone.length === 10 && !phoneError && (
-                     <div style={{ color: "var(--success)", fontSize: 12, fontWeight: 700, marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}>
-                       <CheckCircle2 size={14} /> Valid number
-                     </div>
-                   )}
-                 </div>
-                )}
+                {/* Auth Mode Toggle */}
+                <div style={{ display: "flex", marginBottom: 20, background: "var(--bg-sunken)", borderRadius: 100, padding: 3 }}>
+                  <button 
+                    onClick={() => { setAuthMode("signup"); setError(""); }}
+                    style={{ flex: 1, padding: "8px 16px", borderRadius: 100, border: "none", cursor: "pointer", fontSize: 13, fontWeight: 700, background: authMode === "signup" ? "#fff" : "transparent", color: authMode === "signup" ? "var(--brand)" : "var(--text-muted)", boxShadow: authMode === "signup" ? "var(--shadow-xs)" : "none", transition: "all .2s" }}
+                  >
+                    Sign Up
+                  </button>
+                  <button 
+                    onClick={() => { setAuthMode("login"); setError(""); }}
+                    style={{ flex: 1, padding: "8px 16px", borderRadius: 100, border: "none", cursor: "pointer", fontSize: 13, fontWeight: 700, background: authMode === "login" ? "#fff" : "transparent", color: authMode === "login" ? "var(--brand)" : "var(--text-muted)", boxShadow: authMode === "login" ? "var(--shadow-xs)" : "none", transition: "all .2s" }}
+                  >
+                    Log In
+                  </button>
+                </div>
 
-                {countdown > 0 && !otpSuccess && (
-                  <div style={{ marginBottom: 20 }}>
-                    <div style={{ textAlign: "center", fontSize: 13, color: "var(--text-muted)", marginBottom: 16 }}>
-                      Sent 6-digit code to <strong style={{ color: "var(--text-primary)" }}>+91 {phone}</strong>
+                {!success && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 20 }}>
+                    {authMode === "signup" && (
+                      <div>
+                        <label className="field-label">Full Name</label>
+                        <input className="input" type="text" placeholder="Arjun Kumar" value={fullName} onChange={e => setFullName(e.target.value)} />
+                      </div>
+                    )}
+                    <div>
+                      <label className="field-label">Email</label>
+                      <div style={{ position: "relative" }}>
+                        <Mail size={16} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                        <input className="input" type="email" placeholder="you@example.com" value={email} onChange={e => { setEmail(e.target.value); setError(""); }} style={{ paddingLeft: 36 }} />
+                      </div>
                     </div>
-                    <OTPInput
-                      onComplete={handleVerifyOTP}
-                      error={otpError}
-                      onClearError={() => setOtpError(false)}
-                      success={otpSuccess}
-                    />
-                    {otpError && <p className="field-error" style={{ textAlign: "center", marginTop: 10 }}>Wrong OTP. Try again or resend.</p>}
+                    <div>
+                      <label className="field-label">Password</label>
+                      <div style={{ position: "relative" }}>
+                        <Lock size={16} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+                        <input className="input" type={showPassword ? "text" : "password"} placeholder="Min 6 characters" value={password} onChange={e => { setPassword(e.target.value); setError(""); }} style={{ paddingLeft: 36, paddingRight: 40 }} />
+                        <button onClick={() => setShowPassword(!showPassword)} type="button" style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 4 }}>
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                {otpSuccess && (
+                {error && <p className="field-error" style={{ marginBottom: 12 }}>{error}</p>}
+
+                {success && (
                   <div style={{ textAlign: "center", padding: "20px 0", color: "var(--success)" }}>
                     <CheckCircle2 size={48} style={{ margin: "0 auto 12px" }} />
-                    <div style={{ fontSize: 18, fontWeight: 800 }}>Verified!</div>
-                    <div style={{ fontSize: 14, color: "var(--success)", opacity: 0.8 }}>Redirecting to your matches...</div>
+                    <div style={{ fontSize: 18, fontWeight: 800 }}>{authMode === "signup" ? "Account Created!" : "Welcome Back!"}</div>
+                    <div style={{ fontSize: 14, color: "var(--success)", opacity: 0.8 }}>Redirecting to your dashboard...</div>
                   </div>
                 )}
 
-                {countdown === 0 && !otpSuccess && (
+                {!success && (
                   <button 
-                    onClick={handleSendOTP}
-                    disabled={loading || phone.length !== 10}
+                    onClick={handleAuth}
+                    disabled={loading || !email || !password}
                     className="btn btn-primary btn-lg btn-fullwidth"
+                    style={{ marginBottom: 16 }}
                   >
-                    {loading ? "Sending..." : "Verify Mobile"}
+                    {loading ? "Processing..." : authMode === "signup" ? "Create Free Account" : "Log In"}
                   </button>
                 )}
 
-                {countdown > 0 && !otpSuccess && (
-                  <div style={{ textAlign: "center", marginTop: 16 }}>
-                    <button onClick={handleResend} disabled={loading} style={{ background: "none", border: "none", color: "var(--brand)", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                      Resend in 0:{String(countdown).padStart(2, "0")}
-                    </button>
-                  </div>
-                )}
-
-                <div style={{ textAlign: "center", marginTop: 24, paddingBottom: 8 }}>
+                <div style={{ textAlign: "center", paddingBottom: 8 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--text-muted)", justifyContent: "center" }}>
                     <ShieldCheck size={14} /> 🔒 Your data stays private. We never sell your info.
                   </div>
@@ -508,8 +431,7 @@ export default function LandingPage() {
           <p style={{ fontSize: 14, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 32 }}>
             ScholarArth is trusted by students applying to
           </p>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 40, alignItems: "center", opacity: 0.6, "filter": "grayscale(100%)", transition: "all .3s" }} className="trust-logos">
-             {/* Mock SVGs for Trust Logos */}
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 40, alignItems: "center", opacity: 0.6, filter: "grayscale(100%)", transition: "all .3s" }} className="trust-logos">
              <div style={{ fontSize: 24, fontWeight: 800, display: "flex", alignItems: "center", gap: 8 }}>🏛️ NSP Portal</div>
              <div style={{ fontSize: 22, fontWeight: 800, fontFamily: "serif" }}>MahaDBT</div>
              <div style={{ fontSize: 24, fontWeight: 800 }}>Buddy4Study</div>

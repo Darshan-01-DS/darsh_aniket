@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import ScholarshipCard from "@/components/cards/ScholarshipCard";
 import { SCHOLARSHIPS, formatINRFull, daysUntil } from "@/lib/scholarships";
+import { createClient } from "@/lib/supabase/client";
 
 const CATEGORIES = [
   { icon: Building2, name: "Government", count: 2140, color: "#1B3A6B", bg: "#E8EDF8" },
@@ -49,7 +50,19 @@ function useCounter(target: number, duration = 1500) {
 }
 
 export default function DashboardHome() {
-  const user = { name: "Arjun", profileComplete: 85, matches: 34, pending: 3, processing: 2 };
+  const [userName, setUserName] = useState("Student");
+  
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user: authUser } }) => {
+      if (authUser) {
+        const name = (authUser.user_metadata?.full_name as string)?.split(" ")[0] || authUser.email?.split("@")[0] || "Student";
+        setUserName(name);
+      }
+    });
+  }, []);
+
+  const user = { name: userName, profileComplete: 85, matches: 34, pending: 3, processing: 2 };
   const recommendedSchols = SCHOLARSHIPS.filter(s => s.is_featured).slice(0, 3);
   const closingSoonSchols = SCHOLARSHIPS
     .filter(s => { const d = daysUntil(s.deadline); return d > 0 && d <= 90; })

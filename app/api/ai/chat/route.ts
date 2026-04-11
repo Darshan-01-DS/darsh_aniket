@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 
-// OpenRouter: OpenAI-compatible, uses the OPENROUTER_API_KEY — no quota issues
-const openai = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY,
-  baseURL: "https://openrouter.ai/api/v1",
-  defaultHeaders: {
-    "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-    "X-Title": "ScholarArth AI",
-  },
-});
+function getOpenAI() {
+  return new OpenAI({
+    apiKey: process.env.OPENROUTER_API_KEY || "placeholder",
+    baseURL: "https://openrouter.ai/api/v1",
+    defaultHeaders: {
+      "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+      "X-Title": "ScholarArth AI",
+    },
+  });
+}
 
 // In-memory rate limiter
 const rateMap = new Map<string, { count: number; resetAt: number }>();
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAI().chat.completions.create({
       model: "google/gemini-2.0-flash-001",
       messages: [
         { role: "system", content: SYSTEM_PROMPT },

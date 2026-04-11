@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+import { createClient } from "@/lib/supabase/server";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -14,43 +9,36 @@ export async function GET(req: NextRequest) {
   const level = searchParams.get("level") ?? "";
   const provider_type = searchParams.get("provider_type") ?? "";
   const featured = searchParams.get("featured") ?? "";
-  const limit = parseInt(searchParams.get("limit") ?? "100");
+  const limit = Math.min(parseInt(searchParams.get("limit") ?? "100"), 200);
 
-  let query = supabase
-    .from("scholarships")
+  const supabase = await createClient();
+
+  let query = (supabase.from("scholarships") as any)
     .select("*")
+    .eq("status", "open")
     .order("is_featured", { ascending: false })
-    .order("created_at", { ascending: false })
+    .order("deadline", { ascending: true })
     .limit(limit);
 
-  if (search) {
-    query = query.or(`name.ilike.%${search}%,provider.ilike.%${search}%,description.ilike.%${search}%`);
-  }
-  if (category) {
-    query = query.contains("categories", [category]);
-  }
-  if (gender && gender !== "Any") {
+  if (search)
+    query = query.or(
+      `name.ilike.%${search}%,provider.ilike.%${search}%,description.ilike.%${search}%`
+    );
+  if (category) query = query.contains("categories", [category]);
+  if (gender && gender !== "Any")
     query = query.or(`genders.cs.{${gender}},genders.cs.{Any}`);
-  }
-  if (level) {
-    query = query.contains("course_levels", [level]);
-  }
-  if (provider_type) {
-    query = query.eq("provider_type", provider_type);
-  }
-  if (featured === "true") {
-    query = query.eq("is_featured", true);
-  }
+  if (level) query = query.contains("course_levels", [level]);
+  if (provider_type) query = query.eq("provider_type", provider_type);
+  if (featured === "true") query = query.eq("is_featured", true);
 
-  const { data, error, count } = await query;
+  const { data, error } = await query;
 
   if (error) {
     console.error("Scholarships API error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Map DB rows to the format expected by components
-  const scholarships = (data ?? []).map((row) => ({
+  const scholarships = (data ?? []).map((row: any) => ({
     id: row.id,
     name: row.name,
     provider: row.provider,
@@ -69,14 +57,13 @@ export async function GET(req: NextRequest) {
     is_featured: Boolean(row.is_featured),
     field_tags: row.field_tags ?? [],
     emoji: row.emoji ?? "🎓",
+    status: row.status ?? "open",
+    year: row.year ?? "",
     created_at: row.created_at,
-    scraped_source: row.scraped_source,
-    last_synced_at: row.last_synced_at,
   }));
 
-  return NextResponse.json({
-    scholarships,
-    total: count ?? scholarships.length,
-    timestamp: new Date().toISOString(),
-  });
+  return NextResponse.json(
+    { scholarships, total: scholarships.length },
+    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60" } }
+  );
 }

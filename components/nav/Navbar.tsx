@@ -2,423 +2,312 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Menu, X, Sparkles, GraduationCap, Home, Search, FileText, FolderOpen, User, Bookmark } from "lucide-react";
-import KeepInMindPanel from "@/components/nav/KeepInMindPanel";
+import { useState, useEffect, useRef } from "react";
+import {
+  Menu,
+  X,
+  Sparkles,
+  GraduationCap,
+  Home,
+  Search,
+  FileText,
+  FolderOpen,
+  User,
+  ChevronDown,
+  LogOut,
+  BookmarkCheck,
+  Loader2,
+} from "lucide-react";
 import { useWatchlist } from "@/contexts/WatchlistContext";
+import { createClient } from "@/lib/supabase/client";
+import { signOut } from "@/app/actions/auth";
+import KeepInMindPanel from "@/components/nav/KeepInMindPanel";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 const NAV_LINKS = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/browse", label: "Browse", icon: Search },
   { href: "/match", label: "AI Match", icon: Sparkles, highlight: true },
-  { href: "/applications", label: "My Applications", icon: FileText },
+  { href: "/applications", label: "Applications", icon: FileText },
   { href: "/documents", label: "Documents", icon: FolderOpen },
-  { href: "/sop", label: "SOP Generator", icon: null },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { count: watchlistCount, watchlist, removeFromWatchlist } = useWatchlist();
   const [watchlistOpen, setWatchlistOpen] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const { count: watchlistCount, watchlist, removeFromWatchlist } = useWatchlist();
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      setUser(data.user);
+      setAuthLoading(false);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
+        setDropdownOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  const displayName =
+    (user?.user_metadata?.full_name as string | undefined)?.split(" ")[0] ||
+    user?.email?.split("@")[0] ||
+    "Account";
+
+  const initials =
+    (user?.user_metadata?.full_name as string | undefined)
+      ?.split(" ")
+      .map((n: string) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || displayName.charAt(0).toUpperCase();
 
   return (
     <>
-      {/* ── Sticky Top Nav ── */}
       <header
         style={{
           position: "sticky",
           top: 0,
-          zIndex: "var(--z-sticky)" as any,
-          background: "rgba(255,255,255,0.95)",
-          borderBottom: "1px solid var(--border-light)",
+          zIndex: 50,
+          background: "rgba(255,255,255,0.96)",
+          borderBottom: "1px solid var(--border-light, #e2e8f0)",
           height: 64,
           display: "flex",
           alignItems: "center",
-          backdropFilter: "blur(8px)",
-          WebkitBackdropFilter: "blur(8px)",
+          backdropFilter: "blur(12px)",
         }}
       >
         <div
-          className="container-site"
           style={{
             display: "flex",
             alignItems: "center",
             width: "100%",
-            gap: 0,
+            maxWidth: 1280,
+            margin: "0 auto",
+            padding: "0 24px",
           }}
         >
           {/* Logo */}
           <Link
             href="/home"
-            style={{
-              textDecoration: "none",
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              flexShrink: 0,
-            }}
+            style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10 }}
           >
             <div
               style={{
-                width: 36,
-                height: 36,
-                background: "linear-gradient(135deg, var(--brand) 0%, var(--brand-mid) 100%)",
-                borderRadius: 10,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                boxShadow: "0 2px 8px rgba(27,58,107,0.25)",
+                width: 36, height: 36,
+                background: "linear-gradient(135deg, #1e40af 0%, #4f46e5 100%)",
+                borderRadius: 10, display: "flex", alignItems: "center",
+                justifyContent: "center", boxShadow: "0 2px 8px rgba(30,64,175,0.25)",
               }}
             >
-              <GraduationCap size={20} color="#fff" strokeWidth={2.2} />
+              <GraduationCap size={20} color="#fff" />
             </div>
             <div>
-              <div
-                style={{
-                  fontSize: 17,
-                  fontWeight: 800,
-                  color: "var(--text-primary)",
-                  letterSpacing: "-.5px",
-                  lineHeight: 1.2,
-                }}
-              >
-                ScholarArth
-              </div>
-              <div style={{ fontSize: 10, color: "var(--text-muted)", lineHeight: 1 }}>
-                Turning Eligibility into Success
-              </div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: "#1e40af", letterSpacing: "-0.3px" }}>Scholar</div>
+              <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.5px" }}>Hunter</div>
             </div>
           </Link>
 
-          {/* Center Links — desktop */}
-          <nav
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 2,
-              flex: 1,
-              justifyContent: "center",
-            }}
-            className="nav-center-links"
-          >
-            {NAV_LINKS.map((link) => {
-              const isActive =
-                pathname === link.href || pathname.startsWith(link.href + "/");
+          {/* Desktop Nav */}
+          <nav style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, justifyContent: "center", margin: "0 24px" }}>
+            {NAV_LINKS.map(({ href, label, icon: Icon, highlight }) => {
+              const active = pathname.startsWith(href);
               return (
                 <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`nav-link${isActive ? " active" : ""}`}
-                  style={
-                    link.highlight && !isActive
-                      ? {
-                          color: "var(--accent)",
-                          fontWeight: 700,
-                        }
-                      : {}
-                  }
+                  key={href} href={href}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6,
+                    padding: "6px 12px", borderRadius: 8, textDecoration: "none",
+                    fontSize: 13.5, fontWeight: active ? 800 : 600,
+                    color: active ? "#1e40af" : highlight ? "#4f46e5" : "#475569",
+                    background: active ? "#eff6ff" : "transparent",
+                  }}
                 >
-                  {link.highlight && (
-                    <Sparkles
-                      size={12}
-                      style={{
-                        display: "inline",
-                        verticalAlign: "middle",
-                        marginRight: 4,
-                        marginTop: -2,
-                      }}
-                    />
+                  <Icon size={14} />
+                  {label}
+                  {highlight && !active && (
+                    <span style={{ fontSize: 9, fontWeight: 800, background: "#4f46e5", color: "#fff", borderRadius: 4, padding: "1px 5px", textTransform: "uppercase" }}>
+                      AI
+                    </span>
                   )}
-                  {link.label}
                 </Link>
               );
             })}
           </nav>
 
-          {/* Right Actions */}
-          <div
-            style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}
-            className="nav-right-actions"
-          >
-            <KeepInMindPanel />
+          {/* Right Side */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+            {/* Watchlist Button */}
+            <button
+              onClick={() => setWatchlistOpen(true)}
+              style={{
+                position: "relative", display: "flex", alignItems: "center", gap: 6,
+                padding: "6px 12px", borderRadius: 8,
+                border: "1px solid #e2e8f0", background: "#f8fafc",
+                color: "#475569", fontSize: 13, fontWeight: 700, cursor: "pointer",
+              }}
+            >
+              <BookmarkCheck size={15} />
+              Saved
+              {watchlistCount > 0 && (
+                <span style={{
+                  position: "absolute", top: -6, right: -6,
+                  background: "#1e40af", color: "#fff", borderRadius: "50%",
+                  width: 18, height: 18, fontSize: 11, fontWeight: 800,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  {watchlistCount}
+                </span>
+              )}
+            </button>
 
-            {/* Watchlist Badge */}
-            <div style={{ position: "relative" }}>
-              <button
-                onClick={() => setWatchlistOpen(true)}
-                className="btn btn-ghost btn-sm"
-                style={{ gap: 6, position: "relative" }}
-                aria-label="View watchlist"
-              >
-                <Bookmark size={14} />
-                Watchlist
-                {watchlistCount > 0 && (
-                  <span style={{
-                    position: "absolute", top: -6, right: -6,
-                    background: "var(--danger)", color: "#fff",
-                    borderRadius: "50%", width: 18, height: 18,
-                    fontSize: 10, fontWeight: 800,
+            {/* Auth Area */}
+            {authLoading ? (
+              <Loader2 size={18} color="#94a3b8" className="animate-spin" />
+            ) : user ? (
+              <div ref={dropdownRef} style={{ position: "relative" }}>
+                <button
+                  onClick={() => setDropdownOpen((p) => !p)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 8,
+                    background: "#f8fafc", border: "1px solid #e2e8f0",
+                    borderRadius: 999, padding: "5px 10px 5px 5px", cursor: "pointer",
+                  }}
+                >
+                  <div style={{
+                    width: 28, height: 28, borderRadius: "50%",
+                    background: "linear-gradient(135deg,#1e40af,#4f46e5)",
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    border: "2px solid var(--bg-surface)",
+                    color: "#fff", fontSize: 11, fontWeight: 800,
                   }}>
-                    {watchlistCount}
+                    {initials}
+                  </div>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {displayName}
                   </span>
+                  <ChevronDown size={13} color="#94a3b8" style={{ transform: dropdownOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
+                </button>
+
+                {dropdownOpen && (
+                  <div style={{
+                    position: "absolute", right: 0, top: "calc(100% + 8px)",
+                    background: "#fff", border: "1px solid #e2e8f0",
+                    borderRadius: 12, minWidth: 200,
+                    boxShadow: "0 8px 32px rgba(0,0,0,0.12)", zIndex: 200, overflow: "hidden",
+                  }}>
+                    <div style={{ padding: "12px 16px", borderBottom: "1px solid #f1f5f9", background: "#f8fafc" }}>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#1e293b" }}>{user.user_metadata?.full_name || displayName}</div>
+                      <div style={{ fontSize: 12, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.email}</div>
+                    </div>
+                    <Link href="/profile" onClick={() => setDropdownOpen(false)}
+                      style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", color: "#1e293b", textDecoration: "none", fontSize: 14, fontWeight: 600 }}>
+                      <User size={15} color="#94a3b8" /> My Profile
+                    </Link>
+                    <div style={{ borderTop: "1px solid #f1f5f9" }} />
+                    <form action={signOut}>
+                      <button type="submit" style={{
+                        display: "flex", alignItems: "center", gap: 10,
+                        padding: "11px 16px", color: "#ef4444", background: "none",
+                        border: "none", cursor: "pointer", fontSize: 14, fontWeight: 700, width: "100%",
+                      }}>
+                        <LogOut size={15} /> Sign Out
+                      </button>
+                    </form>
+                  </div>
                 )}
-              </button>
-            </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 8 }}>
+                <Link href="/login" style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #e2e8f0", color: "#475569", textDecoration: "none", fontSize: 13, fontWeight: 700 }}>
+                  Sign In
+                </Link>
+                <Link href="/signup" style={{ padding: "7px 16px", borderRadius: 8, background: "#1e40af", color: "#fff", textDecoration: "none", fontSize: 13, fontWeight: 700 }}>
+                  Sign Up
+                </Link>
+              </div>
+            )}
 
-            <Link href="/profile" className="btn btn-ghost btn-sm">
-              <User size={13} />
-              Profile
-            </Link>
-            <Link href="/match" className="btn btn-primary btn-sm" style={{ gap: 5 }}>
-              <Sparkles size={13} />
-              Get Matched
-            </Link>
+            {/* Mobile Menu Button */}
+            <button
+              onClick={() => setMobileOpen((p) => !p)}
+              style={{ display: "none", background: "none", border: "none", cursor: "pointer", padding: 6 }}
+              className="mobile-menu-btn"
+            >
+              {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
           </div>
-
-          {/* Mobile Hamburger — 44×44 touch target */}
-          <button
-            className="mobile-hamburger"
-            style={{
-              display: "none",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              padding: 10,
-              marginLeft: "auto",
-              color: "var(--text-primary)",
-              minWidth: 44,
-              minHeight: 44,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 8,
-            }}
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation menu"
-            aria-expanded={mobileOpen}
-          >
-            <Menu size={22} />
-          </button>
         </div>
       </header>
 
-      {/* ── Mobile Drawer — slides from LEFT ── */}
+      {/* Mobile Menu Overlay */}
       {mobileOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 500,
-            display: "flex",
-          }}
-        >
-          {/* Backdrop */}
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: "rgba(13,27,42,0.5)",
-              backdropFilter: "blur(2px)",
-            }}
-            onClick={() => setMobileOpen(false)}
-            aria-label="Close navigation"
-          />
-
-          {/* Drawer — slides from LEFT */}
-          <div
-            className="animate-slide-in"
-            style={{
-              position: "relative",
-              width: 280,
-              height: "100%",
-              background: "#fff",
-              display: "flex",
-              flexDirection: "column",
-              padding: 20,
-              gap: 4,
-              overflowY: "auto",
-              boxShadow: "4px 0 24px rgba(13,27,42,0.12)",
-            }}
-          >
-            {/* Drawer Header */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 20,
-                paddingBottom: 16,
-                borderBottom: "1px solid var(--border-light)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div
-                  style={{
-                    width: 32,
-                    height: 32,
-                    background: "linear-gradient(135deg, var(--brand) 0%, var(--brand-mid) 100%)",
-                    borderRadius: 8,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <GraduationCap size={16} color="#fff" />
-                </div>
-                <span
-                  style={{ fontSize: 16, fontWeight: 800, color: "var(--text-primary)" }}
-                >
-                  ScholarArth
-                </span>
-              </div>
-              <button
-                onClick={() => setMobileOpen(false)}
+        <div style={{
+          position: "fixed", inset: "64px 0 0 0",
+          background: "#fff", zIndex: 90,
+          padding: 24, display: "flex", flexDirection: "column", gap: 8, overflowY: "auto",
+        }}>
+          {NAV_LINKS.map(({ href, label, icon: Icon }) => {
+            const active = pathname.startsWith(href);
+            return (
+              <Link key={href} href={href} onClick={() => setMobileOpen(false)}
                 style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  padding: 8,
-                  color: "var(--text-muted)",
-                  minWidth: 44,
-                  minHeight: 44,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 8,
-                }}
-                aria-label="Close navigation menu"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {NAV_LINKS.map((link) => {
-              const isActive = pathname === link.href;
-              const Icon = link.icon;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileOpen(false)}
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 600,
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    textDecoration: "none",
-                    color: isActive
-                      ? "var(--brand)"
-                      : link.highlight
-                      ? "var(--accent)"
-                      : "var(--text-secondary)",
-                    background: isActive ? "var(--brand-light)" : "transparent",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  {Icon && <Icon size={16} />}
-                  {link.label}
+                  display: "flex", alignItems: "center", gap: 12,
+                  padding: "12px 16px", borderRadius: 10, textDecoration: "none",
+                  fontSize: 16, fontWeight: active ? 800 : 600,
+                  color: active ? "#1e40af" : "#1e293b",
+                  background: active ? "#eff6ff" : "transparent",
+                }}>
+                <Icon size={18} /> {label}
+              </Link>
+            );
+          })}
+          <div style={{ borderTop: "1px solid #f1f5f9", marginTop: 8, paddingTop: 16 }}>
+            {user ? (
+              <form action={signOut}>
+                <button type="submit" style={{
+                  display: "flex", alignItems: "center", gap: 12,
+                  padding: "12px 16px", borderRadius: 10,
+                  width: "100%", background: "none", border: "none",
+                  cursor: "pointer", fontSize: 16, fontWeight: 700, color: "#ef4444",
+                }}>
+                  <LogOut size={18} /> Sign Out
+                </button>
+              </form>
+            ) : (
+              <>
+                <Link href="/login" onClick={() => setMobileOpen(false)} style={{ display: "flex", alignItems: "center", padding: "12px 16px", borderRadius: 10, textDecoration: "none", fontSize: 16, fontWeight: 600, color: "#1e293b" }}>
+                  Sign In
                 </Link>
-              );
-            })}
-
-            <div
-              style={{
-                marginTop: "auto",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                paddingTop: 16,
-                borderTop: "1px solid var(--border-light)",
-              }}
-            >
-              <Link
-                href="/profile"
-                onClick={() => setMobileOpen(false)}
-                className="btn btn-ghost btn-md btn-fullwidth"
-                style={{ gap: 8 }}
-              >
-                <User size={15} />
-                Profile
-              </Link>
-              <Link
-                href="/match"
-                onClick={() => setMobileOpen(false)}
-                className="btn btn-primary btn-md btn-fullwidth"
-                style={{ gap: 6 }}
-              >
-                <Sparkles size={14} />
-                Get AI Matched
-              </Link>
-            </div>
+                <Link href="/signup" onClick={() => setMobileOpen(false)} style={{ display: "flex", alignItems: "center", padding: "12px 16px", borderRadius: 10, textDecoration: "none", fontSize: 16, fontWeight: 700, color: "#1e40af", background: "#eff6ff" }}>
+                  Create Free Account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* ── Watchlist Drawer ── */}
-      {watchlistOpen && (
-        <div onClick={() => setWatchlistOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(13,27,42,0.45)", zIndex: 1000, backdropFilter: "blur(2px)" }} />
-      )}
-      <div style={{
-        position: "fixed", top: 0, right: 0, width: "min(400px, 95vw)",
-        height: "100vh", background: "var(--bg-surface)",
-        boxShadow: "-8px 0 32px rgba(13,27,42,0.15)",
-        zIndex: 1001, display: "flex", flexDirection: "column",
-        transform: watchlistOpen ? "translateX(0)" : "translateX(100%)",
-        transition: "transform .35s cubic-bezier(0.16,1,0.3,1)",
-      }}>
-        <div style={{ background: "var(--brand)", padding: "20px 24px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-          <Bookmark size={20} color="#fff" />
-          <div style={{ flex: 1, color: "#fff" }}>
-            <div style={{ fontSize: 16, fontWeight: 800 }}>Watchlist</div>
-            <div style={{ fontSize: 12, opacity: 0.8 }}>{watchlistCount} scholarship{watchlistCount !== 1 ? "s" : ""} saved</div>
-          </div>
-          <button onClick={() => setWatchlistOpen(false)} style={{ background: "rgba(255,255,255,0.15)", border: "none", cursor: "pointer", borderRadius: "50%", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
-            <X size={16} />
-          </button>
-        </div>
-
-        <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-          {watchlistCount === 0 ? (
-            <div style={{ textAlign: "center", padding: "64px 24px" }}>
-              <Bookmark size={48} color="var(--border-medium)" style={{ margin: "0 auto 16px" }} />
-              <div style={{ fontSize: 16, fontWeight: 800, color: "var(--text-primary)", marginBottom: 8 }}>No scholarships saved</div>
-              <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6 }}>Browse scholarships and click the bookmark icon to save them for later.</p>
-              <Link href="/browse" className="btn btn-primary" style={{ marginTop: 20 }} onClick={() => setWatchlistOpen(false)}>Browse Scholarships</Link>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {watchlist.map((s) => (
-                <div key={s.id} style={{ background: "var(--bg-surface)", border: "1px solid var(--border-light)", borderRadius: "var(--radius-md)", padding: 16 }}>
-                  <div style={{ display: "flex", gap: 12, alignItems: "flex-start", marginBottom: 12 }}>
-                    <div style={{ width: 40, height: 40, background: "var(--bg-sunken)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{s.emoji}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)", lineHeight: 1.3, marginBottom: 2 }}>{s.name}</div>
-                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{s.provider}</div>
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Link href={`/scholarship/${s.id}`} className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center" }} onClick={() => setWatchlistOpen(false)}>View Details</Link>
-                    <button onClick={() => removeFromWatchlist(s.id)} className="btn btn-ghost btn-sm" style={{ color: "var(--danger)", padding: "0 12px" }} aria-label="Remove from watchlist">✕</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <style>{`
-        @media (max-width: 768px) {
-          .nav-center-links { display: none !important; }
-          .nav-right-actions { display: none !important; }
-          .mobile-hamburger { display: flex !important; }
-        }
-      `}</style>
+      {/* Watchlist Slide-in Panel */}
+      <KeepInMindPanel
+        isOpen={watchlistOpen}
+        onClose={() => setWatchlistOpen(false)}
+        items={watchlist}
+        onRemove={removeFromWatchlist}
+      />
     </>
   );
 }

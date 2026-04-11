@@ -3,7 +3,7 @@ import OpenAI from "openai";
 
 function getOpenAI() {
   return new OpenAI({
-    apiKey: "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",
+    apiKey: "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",
     baseURL: "https://openrouter.ai/api/v1",
     defaultHeaders: {
       "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",

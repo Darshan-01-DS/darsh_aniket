@@ -27,7 +27,8 @@ import type { User as SupabaseUser } from "@supabase/supabase-js";
 const NAV_LINKS = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/browse", label: "Browse", icon: Search },
-  { href: "/match", label: "AI Match", icon: Sparkles, highlight: true },
+  { href: "/ai-agents", label: "AI Agents", icon: Sparkles, highlight: true },
+  { href: "/match", label: "AI Match", icon: Sparkles },
   { href: "/applications", label: "Applications", icon: FileText },
   { href: "/documents", label: "Documents", icon: FolderOpen },
 ];
